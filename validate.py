@@ -241,24 +241,9 @@ def check_proxy_groups(
         defs = groups.get(name)
         return defs[0] if defs else None
 
-    main_manual = get_def("主力手动")
-    if not main_manual or main_manual[0] != "select":
-        errs.append("缺少 select 类型的 主力手动")
-    else:
-        if main_manual[2].get("select") != "0":
-            errs.append("主力手动 应包含 select=0")
-        if main_manual[2].get("policy-regex-filter") != ".*":
-            errs.append("主力手动 应使用 policy-regex-filter=.* 以保留所有节点与说明")
-
-    main_proxy = get_def("主力代理")
-    expected_main_members = ["主力手动", "自动选择", *REGION_GROUPS, "PROXY"]
-    if not main_proxy or main_proxy[0] != "fallback":
-        errs.append("缺少 fallback 类型的 主力代理")
-    else:
-        if main_proxy[2].get("interval") != "300" or main_proxy[2].get("timeout") != "5":
-            errs.append("主力代理 应配置 interval=300 与 timeout=5")
-        if main_proxy[1] != expected_main_members:
-            errs.append(f"主力代理 成员顺序应为 {expected_main_members}，实际为 {main_proxy[1]}")
+    for deprecated in ("主力代理", "主力手动"):
+        if deprecated in groups:
+            errs.append(f"不应再包含已移除的冗余策略组: {deprecated}")
 
     ai_manual = get_def("AI手动")
     if not ai_manual or ai_manual[0] != "select":
@@ -271,7 +256,7 @@ def check_proxy_groups(
 
     ai_fallback = get_def("AI兜底")
     expected_ai_members = ["AI手动", *AI_REGION_GROUPS]
-    forbidden_ai = {"香港节点", "自动选择", "主力手动", "主力代理", "PROXY"}
+    forbidden_ai_fallback = {"香港节点", "自动选择", "PROXY"}
     if not ai_fallback or ai_fallback[0] != "fallback":
         errs.append("缺少 fallback 类型的 AI兜底")
     else:
@@ -279,14 +264,17 @@ def check_proxy_groups(
             errs.append("AI兜底 应配置 interval=300 与 timeout=5")
         if ai_fallback[1] != expected_ai_members:
             errs.append(f"AI兜底 成员顺序应为 {expected_ai_members}，实际为 {ai_fallback[1]}")
-        if forbidden_ai & set(ai_fallback[1]):
-            errs.append(f"AI兜底 不得包含受限或混合组: {sorted(forbidden_ai & set(ai_fallback[1]))}")
+        if forbidden_ai_fallback & set(ai_fallback[1]):
+            errs.append(
+                f"AI兜底 不得包含受限或混合组: {sorted(forbidden_ai_fallback & set(ai_fallback[1]))}"
+            )
 
     ai_group = get_def("AI")
+    forbidden_ai_select = {"香港节点", "自动选择"}
     if not ai_group or ai_group[0] != "select" or ai_group[2].get("policy-select-name") != "AI兜底":
         errs.append("AI 应为 select 且默认 policy-select-name=AI兜底")
-    elif forbidden_ai & set(ai_group[1]):
-        errs.append(f"AI 组不应包含香港或主力/自动混合组: {sorted(forbidden_ai & set(ai_group[1]))}")
+    elif forbidden_ai_select & set(ai_group[1]):
+        errs.append(f"AI 组不应包含香港或自动选择: {sorted(forbidden_ai_select & set(ai_group[1]))}")
 
     for gname in ("谷歌服务", "Meta"):
         gdef = get_def(gname)
@@ -295,10 +283,10 @@ def check_proxy_groups(
 
     for gname in FOREIGN_MAIN_GROUPS:
         gdef = get_def(gname)
-        if not gdef or gdef[0] != "select" or gdef[2].get("policy-select-name") != "主力代理":
-            errs.append(f"{gname} 应为 select 且默认 policy-select-name=主力代理")
-        elif "省流节点" not in gdef[1] or "家宽节点" not in gdef[1]:
-            errs.append(f"{gname} 应包含 省流节点 与 家宽节点 快捷选项")
+        if not gdef or gdef[0] != "select" or gdef[2].get("policy-select-name") != "PROXY":
+            errs.append(f"{gname} 应为 select 且默认 policy-select-name=PROXY")
+        elif not {"自动选择", "省流节点", "家宽节点"} <= set(gdef[1]):
+            errs.append(f"{gname} 应包含 自动选择、省流节点 与 家宽节点 快捷选项")
 
     for gname in DIRECT_DEFAULT_GROUPS:
         gdef = get_def(gname)
@@ -390,13 +378,6 @@ def check_regex_fixtures(
         ("测试 0.5x 节点", "其他地区", True, False, True),
     )
 
-    all_nodes = list(info_nodes) + [n[0] for n in real_nodes]
-
-    # 主力手动 must show every single node including info/description items
-    for node in all_nodes:
-        if not compiled["主力手动"].search(node):
-            errs.append(f"主力手动 漏掉节点或说明项: {node}")
-
     # All auto / region / shortcut / AI groups must exclude every info/trap node
     filtered_groups = ("自动选择", "AI手动", "省流节点", "家宽节点", *REGION_GROUPS)
     for gname in filtered_groups:
@@ -474,8 +455,8 @@ def check_rules(
         if pol not in names and pol not in BUILTIN_POLICIES:
             errs.append(f"规则引用未定义策略: {r}")
 
-    if not rules or rules[-1] != "FINAL,主力代理" or sum(1 for r in rules if r.startswith("FINAL,")) != 1:
-        errs.append("FINAL,主力代理 必须唯一且为最后一条规则")
+    if not rules or rules[-1] != "FINAL,PROXY" or sum(1 for r in rules if r.startswith("FINAL,")) != 1:
+        errs.append("FINAL,PROXY 必须唯一且为最后一条规则")
 
     def find_domain_rule_idx(domain: str) -> int | None:
         return next((i for i, r in enumerate(rules) if r.split(",")[1:2] == [domain]), None)
@@ -519,7 +500,7 @@ def check_rules(
 
     paired_checks = (
         ("Apple/Apple_Domain.list", "Apple/Apple.list", "苹果服务"),
-        ("Global/Global_Domain.list", "Global/Global.list", "主力代理"),
+        ("Global/Global_Domain.list", "Global/Global.list", "PROXY"),
         ("China/China_Domain.list", "China/China.list", "DIRECT"),
     )
     for dom_list, rule_list, pol in paired_checks:
