@@ -1,6 +1,7 @@
 """Shadowrocket config validator. Usage: python validate.py <conf> [--net]"""
 from __future__ import annotations
 
+import importlib.util
 import pathlib
 import re
 import sys
@@ -132,6 +133,7 @@ def check_structure_and_privacy(
 
     rules = data.get("Rule", [])
     repo_root = conf_path.resolve().parent
+    conf_rules: set[str] = set()
     for r in rules:
         parts = [p.strip() for p in r.split(",")]
         if any(p.upper().startswith("REJECT") for p in parts):
@@ -142,6 +144,7 @@ def check_structure_and_privacy(
                 errs.append(f"规则集未使用自托管 jsDelivr 地址: {url}")
             else:
                 rel = url[len(RULES_PREFIX) :]
+                conf_rules.add(rel)
                 local_file = repo_root / "rules" / rel
                 if not local_file.is_file() or local_file.stat().st_size == 0:
                     errs.append(f"本地 rules/ 镜像缺失或为空: {rel}")
@@ -153,6 +156,31 @@ def check_structure_and_privacy(
                         if any(p.strip().upper().startswith("REJECT") for p in stripped.split(",")):
                             errs.append(f"rules/{rel} 不应包含 REJECT 规则: {stripped}")
                             break
+
+    # Three-way consistency check: .conf references == sync_rules.RULE_PATHS == rules/ files
+    rules_dir = repo_root / "rules"
+    disk_rules = (
+        {p.relative_to(rules_dir).as_posix() for p in rules_dir.rglob("*") if p.is_file()}
+        if rules_dir.is_dir()
+        else set()
+    )
+    sync_path = repo_root / "scripts" / "sync_rules.py"
+    if not sync_path.is_file():
+        errs.append("缺少同步脚本: scripts/sync_rules.py")
+    else:
+        spec = importlib.util.spec_from_file_location("sync_rules", sync_path)
+        sync_mod = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(sync_mod)
+        sync_rules = set(sync_mod.RULE_PATHS)
+        if conf_rules != sync_rules:
+            errs.append(
+                f".conf 与 sync_rules.py 规则清单不一致: 仅在.conf={sorted(conf_rules - sync_rules)}, 仅在sync={sorted(sync_rules - conf_rules)}"
+            )
+        if disk_rules != sync_rules:
+            errs.append(
+                f"rules/ 目录与 sync_rules.py 规则清单不一致: 仅在磁盘={sorted(disk_rules - sync_rules)}, 仅在sync={sorted(sync_rules - disk_rules)}"
+            )
 
     # Repo-wide privacy scan across tracked/public candidate files
     for p in repo_root.rglob("*"):
