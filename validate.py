@@ -87,7 +87,7 @@ def parse_conf(path: pathlib.Path) -> dict[str, list[str]]:
     return data
 
 
-def check_slice1_structure_and_privacy(
+def check_structure_and_privacy(
     conf_path: pathlib.Path, data: dict[str, list[str]], raw_text: str
 ) -> list[str]:
     errs: list[str] = []
@@ -145,6 +145,14 @@ def check_slice1_structure_and_privacy(
                 local_file = repo_root / "rules" / rel
                 if not local_file.is_file() or local_file.stat().st_size == 0:
                     errs.append(f"本地 rules/ 镜像缺失或为空: {rel}")
+                else:
+                    for rule_line in local_file.read_text(encoding="utf-8-sig").splitlines():
+                        stripped = rule_line.strip()
+                        if not stripped or stripped.startswith("#"):
+                            continue
+                        if any(p.strip().upper().startswith("REJECT") for p in stripped.split(",")):
+                            errs.append(f"rules/{rel} 不应包含 REJECT 规则: {stripped}")
+                            break
 
     # Repo-wide privacy scan across tracked/public candidate files
     for p in repo_root.rglob("*"):
@@ -160,6 +168,7 @@ def check_slice1_structure_and_privacy(
         except OSError:
             continue
         low = content.lower()
+        # Split literals to avoid self-matching this validator file.
         forbidden_brand = "su" + "fe"
         hardcoded_prefix = "policy-select-name=" + "\u3010"
         if forbidden_brand in low:
@@ -172,7 +181,7 @@ def check_slice1_structure_and_privacy(
     return errs
 
 
-def check_slice2_proxy_groups(
+def check_proxy_groups(
     groups: dict[str, list[tuple[str, list[str], dict[str, str]]]]
 ) -> list[str]:
     errs: list[str] = []
@@ -293,7 +302,7 @@ def check_slice2_proxy_groups(
     return errs
 
 
-def check_slice3_regex_fixtures(
+def check_regex_fixtures(
     groups: dict[str, list[tuple[str, list[str], dict[str, str]]]]
 ) -> list[str]:
     errs: list[str] = []
@@ -343,6 +352,14 @@ def check_slice3_regex_fixtures(
         ("【3x】中转|菲律宾🇵🇭", "其他地区", False, False, True),
         ("【6x】透传专线|加拿大家宽🇨🇦", "其他地区", False, True, True),
         ("【6x】透传专线|菲律宾🇵🇭", "其他地区", False, False, True),
+        ("台北南港节点", "台湾节点", True, False, True),
+        ("HiNet 台湾", "台湾节点", True, True, True),
+        ("意大利线路", "欧洲节点", True, False, True),
+        ("文莱 Brunei", "其他地区", True, False, True),
+        ("测试 CHK 节点", "其他地区", True, False, True),
+        ("测试 1.5x 节点", "其他地区", False, False, True),
+        ("测试 2.5x 节点", "其他地区", False, False, True),
+        ("测试 0.5x 节点", "其他地区", True, False, True),
     )
 
     all_nodes = list(info_nodes) + [n[0] for n in real_nodes]
@@ -406,13 +423,11 @@ def rule_policy(rule: str) -> str | None:
     parts = [p.strip() for p in rule.split(",")]
     if parts[0] == "FINAL":
         return parts[1] if len(parts) > 1 else None
-    if parts[0] in ("AND", "OR", "NOT"):
-        return rule.rsplit(")),", 1)[1].split(",")[0].strip()
     rest = [p for p in parts[2:] if p not in RULE_OPTS]
     return rest[0] if rest else None
 
 
-def check_slice4_rules(
+def check_rules(
     data: dict[str, list[str]],
     groups: dict[str, list[tuple[str, list[str], dict[str, str]]]],
     raw_text: str,
@@ -434,12 +449,15 @@ def check_slice4_rules(
     if not rules or rules[-1] != "FINAL,主力代理" or sum(1 for r in rules if r.startswith("FINAL,")) != 1:
         errs.append("FINAL,主力代理 必须唯一且为最后一条规则")
 
+    def find_domain_rule_idx(domain: str) -> int | None:
+        return next((i for i, r in enumerate(rules) if r.split(",")[1:2] == [domain]), None)
+
     first_set = next(
         (i for i, r in enumerate(rules) if r.startswith(("RULE-SET,", "DOMAIN-SET,"))),
         len(rules),
     )
     for dom in AI_PINNED_DOMAINS:
-        idx = next((i for i, r in enumerate(rules) if r.split(",")[1:2] == [dom]), None)
+        idx = find_domain_rule_idx(dom)
         if idx is None:
             errs.append(f"缺少 AI 本地核心规则: {dom}")
         elif idx >= first_set:
@@ -452,7 +470,7 @@ def check_slice4_rules(
             errs.append(f"不应包含易劫持或误杀规则: {bad}")
 
     for dom in TWITTER_PINNED_DOMAINS:
-        idx = next((i for i, r in enumerate(rules) if r.split(",")[1:2] == [dom]), None)
+        idx = find_domain_rule_idx(dom)
         if idx is None or rule_policy(rules[idx]) != "Twitter":
             errs.append(f"缺少指向 Twitter 的本地核心规则: {dom}")
 
@@ -485,6 +503,7 @@ def check_slice4_rules(
             errs.append(f"缺少指向 {pol} 的 RULE-SET: {rule_list}")
 
     direct_checks = (
+        ("RULE-SET,", "SteamCN/SteamCN.list", "DIRECT"),
         ("RULE-SET,", "AliPay/AliPay.list", "DIRECT"),
         ("RULE-SET,", "WeChat/WeChat.list", "DIRECT"),
         ("RULE-SET,", "Lan/Lan.list", "DIRECT"),
@@ -499,7 +518,7 @@ def check_slice4_rules(
     return errs
 
 
-def check_slice5_network(data: dict[str, list[str]]) -> list[str]:
+def check_network(data: dict[str, list[str]]) -> list[str]:
     errs: list[str] = []
     urls: list[str] = []
     for line in data.get("General", []):
@@ -541,12 +560,12 @@ def check(path: pathlib.Path, net: bool = False) -> list[str]:
     raw_text = path.read_text(encoding="utf-8-sig")
     data = parse_conf(path)
     groups = parse_groups(data)
-    errs = check_slice1_structure_and_privacy(path, data, raw_text)
-    errs.extend(check_slice2_proxy_groups(groups))
-    errs.extend(check_slice3_regex_fixtures(groups))
-    errs.extend(check_slice4_rules(data, groups, raw_text))
+    errs = check_structure_and_privacy(path, data, raw_text)
+    errs.extend(check_proxy_groups(groups))
+    errs.extend(check_regex_fixtures(groups))
+    errs.extend(check_rules(data, groups, raw_text))
     if net:
-        errs.extend(check_slice5_network(data))
+        errs.extend(check_network(data))
     return errs
 
 

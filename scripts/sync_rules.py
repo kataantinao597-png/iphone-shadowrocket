@@ -98,6 +98,9 @@ def validate_rule_content(rel_path: str, text: str) -> None:
     ]
     if not effective_lines:
         raise RuntimeError(f"No effective rule lines in {rel_path}")
+    for line in effective_lines:
+        if any(p.strip().upper().startswith("REJECT") for p in line.split(",")):
+            raise RuntimeError(f"Unexpected REJECT rule in {rel_path}: {line}")
 
 
 def main() -> int:
