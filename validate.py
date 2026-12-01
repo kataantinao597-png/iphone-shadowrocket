@@ -339,6 +339,8 @@ def check_regex_fixtures(
         "官网地址防失联发布页：example.org",
         "到期日期：2026-12-31",
         "剩余流量：100GB",
+    )
+    relay_only_nodes = (
         "美国AT&T静态十一【小白勿选无法直连】",
     )
     # (node_name, expected_region, is_low_cost_1x, is_residential, ai_allowed)
@@ -378,13 +380,23 @@ def check_regex_fixtures(
         ("测试 0.5x 节点", "其他地区", True, False, True),
     )
 
-    # All auto / region / shortcut / AI groups must exclude every info/trap node
+    # All auto / region / shortcut / AI groups must exclude every info/announcement node
     filtered_groups = ("自动选择", "AI手动", "省流节点", "家宽节点", *REGION_GROUPS)
     for gname in filtered_groups:
         rx = compiled[gname]
         for node in info_nodes:
             if rx.search(node):
-                errs.append(f"{gname} 误匹配公告或不可直连节点: {node}")
+                errs.append(f"{gname} 误匹配公告信息节点: {node}")
+
+    # Relay-only landing nodes (e.g. non-direct static residential) are allowed in AI手动 & 家宽节点,
+    # while remaining excluded from auto url-test groups and 省流节点.
+    for node in relay_only_nodes:
+        for gname in ("AI手动", "家宽节点"):
+            if not compiled[gname].search(node):
+                errs.append(f"{gname} 应保留链式静态家宽节点: {node}")
+        for gname in ("自动选择", "省流节点", *REGION_GROUPS):
+            if compiled[gname].search(node):
+                errs.append(f"{gname} 应继续排除不可直连节点: {node}")
 
     for node, want_region, is_1x, is_res, ai_ok in real_nodes:
         if not compiled["自动选择"].search(node):
