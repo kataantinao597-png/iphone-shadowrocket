@@ -109,7 +109,6 @@ def check_structure_and_privacy(
     expected_kv = {
         "ipv6": "false",
         "prefer-ipv6": "false",
-        "block-quic": "all-proxy",
         "dns-direct-fallback-proxy": "true",
         "stun-response-ip": "1.1.1.1",
         "update-url": EXPECTED_UPDATE_URL,
@@ -117,6 +116,8 @@ def check_structure_and_privacy(
     for key, want in expected_kv.items():
         if general_map.get(key) != want:
             errs.append(f"[General] {key} 应为 {want}，实际为 {general_map.get(key)!r}")
+    if general_map.get("block-quic") == "all-proxy":
+        errs.append("[General] 不应设置 block-quic = all-proxy（会拖慢 X 等 HTTP/3 应用）")
 
     if not general_map.get("hijack-dns"):
         errs.append("[General] 缺少 hijack-dns 配置")
