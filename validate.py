@@ -1,74 +1,53 @@
 """Shadowrocket config validator. Usage: python validate.py <conf> [--net]"""
 from __future__ import annotations
 
-import importlib.util
 import pathlib
 import re
 import sys
 import time
 import urllib.request
 
-CDN_BASE = "https://fastly.jsdelivr.net/gh/kataantinao597-png/iphone-shadowrocket@main/"
-EXPECTED_UPDATE_URL = CDN_BASE + "iphone-shadowrocket.conf"
-RULES_PREFIX = CDN_BASE + "rules/"
-
-REQUIRED_SECTIONS = ("General", "Proxy", "Proxy Group", "Rule", "Host")
-FORBIDDEN_SECTIONS = ("MITM", "URL Rewrite")
-BUILTIN_POLICIES = {
-    "DIRECT",
-    "PROXY",
-    "REJECT",
-    "REJECT-DICT",
-    "REJECT-ARRAY",
-    "REJECT-200",
-    "REJECT-IMG",
-    "REJECT-TINYGIF",
-    "REJECT-VIDEO",
-    "REJECT-DROP",
-    "REJECT-NO-DROP",
-}
-REGION_GROUPS = (
-    "香港节点",
-    "台湾节点",
-    "日本节点",
-    "新加坡节点",
-    "美国节点",
-    "欧洲节点",
-    "其他地区",
+EXPECTED_UPDATE_URL = (
+    "https://fastly.jsdelivr.net/gh/kataantinao597-png/"
+    "iphone-shadowrocket@main/iphone-shadowrocket.conf"
 )
-AI_REGION_GROUPS = (
-    "美国节点",
-    "日本节点",
-    "新加坡节点",
-    "台湾节点",
-    "欧洲节点",
-    "其他地区",
-)
-FOREIGN_MAIN_GROUPS = (
-    "YouTube",
-    "Netflix",
-    "Disney+",
-    "TikTok",
-    "Spotify",
-    "Telegram",
-    "Twitter",
-    "GitHub",
-    "微软服务",
-    "PayPal",
-)
-DIRECT_DEFAULT_GROUPS = ("苹果服务", "哔哩哔哩", "游戏平台")
 
+REQUIRED_SECTIONS = ("General", "Proxy", "Proxy Group", "Rule", "Host", "URL Rewrite")
+FORBIDDEN_SECTIONS = ("MITM",)
+BUILTIN_POLICIES = {"DIRECT", "PROXY"}
+RULE_OPTS = {"no-resolve", "pre-matching", "extended-matching"}
 
-def parse_groups(data: dict[str, list[str]]) -> dict[str, list[tuple[str, list[str], dict[str, str]]]]:
-    groups: dict[str, list[tuple[str, list[str], dict[str, str]]]] = {}
-    for line in data.get("Proxy Group", []):
-        name, _, body = line.partition("=")
-        parts = [p.strip() for p in body.split(",")]
-        gtype = parts[0]
-        members = [p for p in parts[1:] if "=" not in p]
-        params = dict(p.split("=", 1) for p in parts[1:] if "=" in p)
-        groups.setdefault(name.strip(), []).append((gtype, members, params))
-    return groups
+AI_PINNED_DOMAINS = (
+    "gemini.google.com",
+    "aistudio.google.com",
+    "meta.ai",
+    "muse.ai",
+    "metaaivm.com",
+    "chatgpt.com",
+    "openai.com",
+    "claude.ai",
+    "grok.com",
+    "perplexity.ai",
+    "cursor.com",
+    "copilot.microsoft.com",
+    "copilot.bing.com",
+)
+YOUTUBE_PROXY_DOMAINS = (
+    "googlevideo.com",
+    "youtube.com",
+    "youtu.be",
+    "ytimg.com",
+    "youtubei.googleapis.com",
+)
+SOCIAL_PROXY_MATCHERS = (
+    "x.com",
+    "twitter.com",
+    "twimg.com",
+    "t.co",
+    "facebook",
+    "instagram.com",
+    "meta.com",
+)
 
 
 def parse_conf(path: pathlib.Path) -> dict[str, list[str]]:
@@ -88,6 +67,28 @@ def parse_conf(path: pathlib.Path) -> dict[str, list[str]]:
     return data
 
 
+def parse_groups(
+    data: dict[str, list[str]]
+) -> dict[str, list[tuple[str, list[str], dict[str, str]]]]:
+    groups: dict[str, list[tuple[str, list[str], dict[str, str]]]] = {}
+    for line in data.get("Proxy Group", []):
+        name, _, body = line.partition("=")
+        parts = [p.strip() for p in body.split(",")]
+        gtype = parts[0]
+        members = [p for p in parts[1:] if "=" not in p]
+        params = dict(p.split("=", 1) for p in parts[1:] if "=" in p)
+        groups.setdefault(name.strip(), []).append((gtype, members, params))
+    return groups
+
+
+def rule_policy(rule: str) -> str | None:
+    parts = [p.strip() for p in rule.split(",")]
+    if parts[0] == "FINAL":
+        return parts[1] if len(parts) > 1 else None
+    rest = [p for p in parts[2:] if p not in RULE_OPTS]
+    return rest[0] if rest else None
+
+
 def check_structure_and_privacy(
     conf_path: pathlib.Path, data: dict[str, list[str]], raw_text: str
 ) -> list[str]:
@@ -99,96 +100,48 @@ def check_structure_and_privacy(
         if sec in data:
             errs.append(f"不应包含分段: [{sec}]")
 
-    general = data.get("General", [])
     general_map: dict[str, str] = {}
-    for line in general:
+    for line in data.get("General", []):
         if "=" in line:
             k, _, v = line.partition("=")
             general_map[k.strip()] = v.strip()
 
     expected_kv = {
+        "bypass-system": "true",
+        "dns-server": "system",
+        "fallback-dns-server": "system",
         "ipv6": "false",
         "prefer-ipv6": "false",
-        "dns-direct-fallback-proxy": "true",
-        "stun-response-ip": "1.1.1.1",
+        "dns-direct-fallback-proxy": "false",
         "update-url": EXPECTED_UPDATE_URL,
     }
     for key, want in expected_kv.items():
         if general_map.get(key) != want:
             errs.append(f"[General] {key} 应为 {want}，实际为 {general_map.get(key)!r}")
-    if general_map.get("block-quic") == "all-proxy":
-        errs.append("[General] 不应设置 block-quic = all-proxy（会拖慢 X 等 HTTP/3 应用）")
+    if "block-quic" in general_map:
+        errs.append("[General] 不应设置 block-quic（会拖慢 X 等 HTTP/3 应用）")
 
-    if not general_map.get("hijack-dns"):
-        errs.append("[General] 缺少 hijack-dns 配置")
-    dns_server = general_map.get("dns-server", "")
-    if "doh.pub" not in dns_server or "dns.alidns.com" not in dns_server:
-        errs.append("[General] dns-server 应包含 doh.pub 与 dns.alidns.com")
+    for r in data.get("Rule", []):
+        parts = [p.strip() for p in r.split(",")]
+        if parts[0] in ("RULE-SET", "DOMAIN-SET"):
+            errs.append(f"极简底座不应包含远程规则集: {r}")
+        if any(p.upper().startswith("REJECT") for p in parts):
+            errs.append(f"不应包含去广告/REJECT 规则: {r}")
+
+    repo_root = conf_path.resolve().parent
+    if (repo_root / "rules").exists():
+        errs.append("不应残留旧 rules/ 目录")
+    if (repo_root / "scripts" / "sync_rules.py").exists():
+        errs.append("不应残留旧 scripts/sync_rules.py")
 
     if "raw.githubusercontent.com" in raw_text:
         errs.append("配置中不应出现 raw.githubusercontent.com")
-    if "/rule/QuantumultX/" in raw_text:
-        errs.append("配置中不应使用 QuantumultX 格式规则集")
-    if "blackmatrix7/ios_rule_script" in raw_text:
-        errs.append("配置中不应直接引用 blackmatrix7/ios_rule_script")
 
-    rules = data.get("Rule", [])
-    repo_root = conf_path.resolve().parent
-    conf_rules: set[str] = set()
-    for r in rules:
-        parts = [p.strip() for p in r.split(",")]
-        if any(p.upper().startswith("REJECT") for p in parts):
-            errs.append(f"不应包含去广告/REJECT 规则: {r}")
-        if parts[0] in ("RULE-SET", "DOMAIN-SET"):
-            url = parts[1] if len(parts) > 1 else ""
-            if not url.startswith(RULES_PREFIX):
-                errs.append(f"规则集未使用自托管 jsDelivr 地址: {url}")
-            else:
-                rel = url[len(RULES_PREFIX) :]
-                conf_rules.add(rel)
-                local_file = repo_root / "rules" / rel
-                if not local_file.is_file() or local_file.stat().st_size == 0:
-                    errs.append(f"本地 rules/ 镜像缺失或为空: {rel}")
-                else:
-                    for rule_line in local_file.read_text(encoding="utf-8-sig").splitlines():
-                        stripped = rule_line.strip()
-                        if not stripped or stripped.startswith("#"):
-                            continue
-                        if any(p.strip().upper().startswith("REJECT") for p in stripped.split(",")):
-                            errs.append(f"rules/{rel} 不应包含 REJECT 规则: {stripped}")
-                            break
-
-    # Three-way consistency check: .conf references == sync_rules.RULE_PATHS == rules/ files
-    rules_dir = repo_root / "rules"
-    disk_rules = (
-        {p.relative_to(rules_dir).as_posix() for p in rules_dir.rglob("*") if p.is_file()}
-        if rules_dir.is_dir()
-        else set()
-    )
-    sync_path = repo_root / "scripts" / "sync_rules.py"
-    if not sync_path.is_file():
-        errs.append("缺少同步脚本: scripts/sync_rules.py")
-    else:
-        spec = importlib.util.spec_from_file_location("sync_rules", sync_path)
-        sync_mod = importlib.util.module_from_spec(spec)
-        assert spec and spec.loader
-        spec.loader.exec_module(sync_mod)
-        sync_rules = set(sync_mod.RULE_PATHS)
-        if conf_rules != sync_rules:
-            errs.append(
-                f".conf 与 sync_rules.py 规则清单不一致: 仅在.conf={sorted(conf_rules - sync_rules)}, 仅在sync={sorted(sync_rules - conf_rules)}"
-            )
-        if disk_rules != sync_rules:
-            errs.append(
-                f"rules/ 目录与 sync_rules.py 规则清单不一致: 仅在磁盘={sorted(disk_rules - sync_rules)}, 仅在sync={sorted(sync_rules - disk_rules)}"
-            )
-
-    # Repo-wide privacy scan across tracked/public candidate files
     for p in repo_root.rglob("*"):
         if not p.is_file():
             continue
         rel_parts = p.relative_to(repo_root).parts
-        if rel_parts[0] in (".git", ".scratch", "__pycache__", "rules"):
+        if rel_parts[0] in (".git", ".scratch", "__pycache__"):
             continue
         if p.suffix.lower() not in (".conf", ".py", ".md", ".yml", ".yaml", ".txt", ""):
             continue
@@ -214,107 +167,22 @@ def check_proxy_groups(
     groups: dict[str, list[tuple[str, list[str], dict[str, str]]]]
 ) -> list[str]:
     errs: list[str] = []
-    names = set(groups)
+    if set(groups) != {"AI"}:
+        errs.append(f"[Proxy Group] 应仅包含单一 AI 组，实际为 {sorted(groups)}")
+        return errs
 
-    for name, defs in groups.items():
-        if len(defs) > 1:
-            errs.append(f"重复策略组名: {name}")
-        typ, members, params = defs[0]
-        if not members and "policy-regex-filter" not in params:
-            errs.append(f"策略组 {name} 既无成员也无 policy-regex-filter")
-        for m in members:
-            if m not in names and m not in BUILTIN_POLICIES:
-                errs.append(f"策略组 {name} 引用了未定义成员: {m}")
-
-    # Cycle detection (DFS)
-    def visit(node: str, stack: list[str]) -> None:
-        if node in stack:
-            errs.append("策略组引用成环: " + " -> ".join(stack + [node]))
-            return
-        for m in groups.get(node, [("", [], {})])[0][1]:
-            if m in names:
-                visit(m, stack + [node])
-
-    for name in names:
-        visit(name, [])
-
-    def get_def(name: str) -> tuple[str, list[str], dict[str, str]] | None:
-        defs = groups.get(name)
-        return defs[0] if defs else None
-
-    for deprecated in ("主力代理", "主力手动"):
-        if deprecated in groups:
-            errs.append(f"不应再包含已移除的冗余策略组: {deprecated}")
-
-    ai_manual = get_def("AI手动")
-    if not ai_manual or ai_manual[0] != "select":
-        errs.append("缺少 select 类型的 AI手动")
-    else:
-        if ai_manual[2].get("select") != "0":
-            errs.append("AI手动 应包含 select=0")
-        if "policy-regex-filter" not in ai_manual[2]:
-            errs.append("AI手动 应配置 policy-regex-filter")
-
-    ai_fallback = get_def("AI兜底")
-    expected_ai_members = ["AI手动", *AI_REGION_GROUPS]
-    forbidden_ai_fallback = {"香港节点", "自动选择", "PROXY"}
-    if not ai_fallback or ai_fallback[0] != "fallback":
-        errs.append("缺少 fallback 类型的 AI兜底")
-    else:
-        if ai_fallback[2].get("interval") != "300" or ai_fallback[2].get("timeout") != "5":
-            errs.append("AI兜底 应配置 interval=300 与 timeout=5")
-        if ai_fallback[1] != expected_ai_members:
-            errs.append(f"AI兜底 成员顺序应为 {expected_ai_members}，实际为 {ai_fallback[1]}")
-        if forbidden_ai_fallback & set(ai_fallback[1]):
-            errs.append(
-                f"AI兜底 不得包含受限或混合组: {sorted(forbidden_ai_fallback & set(ai_fallback[1]))}"
-            )
-
-    ai_group = get_def("AI")
-    forbidden_ai_select = {"香港节点", "自动选择"}
-    if not ai_group or ai_group[0] != "select" or ai_group[2].get("policy-select-name") != "AI兜底":
-        errs.append("AI 应为 select 且默认 policy-select-name=AI兜底")
-    elif forbidden_ai_select & set(ai_group[1]):
-        errs.append(f"AI 组不应包含香港或自动选择: {sorted(forbidden_ai_select & set(ai_group[1]))}")
-
-    for gname in ("谷歌服务", "Meta"):
-        gdef = get_def(gname)
-        if not gdef or gdef[0] != "select" or gdef[2].get("policy-select-name") != "AI":
-            errs.append(f"{gname} 应为 select 且默认 policy-select-name=AI")
-
-    for gname in FOREIGN_MAIN_GROUPS:
-        gdef = get_def(gname)
-        if not gdef or gdef[0] != "select" or gdef[2].get("policy-select-name") != "PROXY":
-            errs.append(f"{gname} 应为 select 且默认 policy-select-name=PROXY")
-        elif not {"自动选择", "省流节点", "家宽节点"} <= set(gdef[1]):
-            errs.append(f"{gname} 应包含 自动选择、省流节点 与 家宽节点 快捷选项")
-
-    for gname in DIRECT_DEFAULT_GROUPS:
-        gdef = get_def(gname)
-        if not gdef or gdef[0] != "select" or gdef[2].get("policy-select-name") != "DIRECT":
-            errs.append(f"{gname} 应为 select 且默认 policy-select-name=DIRECT")
-
-    for gname in ("自动选择", *REGION_GROUPS):
-        gdef = get_def(gname)
-        if not gdef or gdef[0] != "url-test":
-            errs.append(f"{gname} 应为 url-test")
-        else:
-            params = gdef[2]
-            if (
-                params.get("tolerance") != "150"
-                or params.get("interval") != "300"
-                or params.get("timeout") != "5"
-                or params.get("select") != "0"
-            ):
-                errs.append(f"{gname} 应配置 interval=300, tolerance=150, timeout=5, select=0")
-
-    for gname in ("省流节点", "家宽节点"):
-        gdef = get_def(gname)
-        if not gdef or gdef[0] != "select":
-            errs.append(f"{gname} 应为 select")
-        else:
-            if gdef[2].get("select") != "0" or "policy-regex-filter" not in gdef[2]:
-                errs.append(f"{gname} 应包含 select=0 与 policy-regex-filter")
+    defs = groups["AI"]
+    if len(defs) > 1:
+        errs.append("重复策略组名: AI")
+    gtype, members, params = defs[0]
+    if gtype != "select":
+        errs.append(f"AI 应为 select，实际为 {gtype}")
+    if "PROXY" not in members:
+        errs.append("AI 组应包含 PROXY 备用成员")
+    if params.get("select") != "0":
+        errs.append("AI 组应包含 select=0")
+    if "policy-regex-filter" not in params:
+        errs.append("AI 组应配置 policy-regex-filter")
 
     return errs
 
@@ -323,147 +191,92 @@ def check_regex_fixtures(
     groups: dict[str, list[tuple[str, list[str], dict[str, str]]]]
 ) -> list[str]:
     errs: list[str] = []
-    compiled: dict[str, re.Pattern[str]] = {}
-    for name, defs in groups.items():
-        pat = defs[0][2].get("policy-regex-filter")
-        if pat:
-            try:
-                compiled[name] = re.compile(pat)
-            except re.error as exc:
-                errs.append(f"策略组 {name} 正则编译失败: {exc}")
-    if errs:
+    ai_defs = groups.get("AI")
+    if not ai_defs:
         return errs
+    pat = ai_defs[0][2].get("policy-regex-filter", "")
+    try:
+        rx = re.compile(pat)
+    except re.error as exc:
+        return [f"AI 策略组正则编译失败: {exc}"]
 
-    info_nodes = (
+    excluded_nodes = (
         "公告官网地址：example.com",
         "联通移动用中转，全红更新订阅",
         "官网地址防失联发布页：example.org",
         "到期日期：2026-12-31",
         "剩余流量：100GB",
+        "香港动态家宽-01 hy2🇭🇰",
+        "优秀|【3x】中转|香港动态家宽-01🇭🇰",
+        "【3x】中转|香港BGPHK",
+        "【6x】透传专线|香港🇭🇰",
+        "HK 01",
+        "HongKong BGP",
+        "深港专线 01",
     )
-    relay_only_nodes = (
+    included_nodes = (
         "美国AT&T静态十一【小白勿选无法直连】",
-    )
-    # (node_name, expected_region, is_low_cost_1x, is_residential, ai_allowed)
-    real_nodes = (
-        ("香港动态家宽-01 hy2🇭🇰", "香港节点", True, True, False),
-        ("优秀|【3x】中转|香港动态家宽-01🇭🇰", "香港节点", False, True, False),
-        ("【3x】中转|香港BGPHK", "香港节点", False, False, False),
-        ("【6x】透传专线|香港🇭🇰", "香港节点", False, False, False),
-        ("[01]台湾hinet家宽🇨🇳hy2", "台湾节点", True, True, True),
-        ("【3x】中转|台湾seednet动态家宽🇹🇼", "台湾节点", False, True, True),
-        ("【6x】透传专线|台湾", "台湾节点", False, False, True),
-        ("cf加速|日本樱花", "日本节点", True, False, True),
-        ("【6x】透传专线|日本樱花🌸", "日本节点", False, False, True),
-        ("cf加速|中转新加坡01🇸🇬", "新加坡节点", True, False, True),
-        ("【6x】透传专线|新加坡01🇸🇬", "新加坡节点", False, False, True),
-        ("cf加速|美国圣何塞", "美国节点", True, False, True),
-        ("【十一】美国AT&T静态vless", "美国节点", True, True, True),
-        ("【3X】中转|美国洛杉矶", "美国节点", False, False, True),
-        ("【6X】透传专线|美国一🇺🇸", "美国节点", False, False, True),
-        ("cf加速|德国🇩🇪", "欧洲节点", True, False, True),
-        ("【3x】中转|英国", "欧洲节点", False, False, True),
-        ("【3x】中转|英国家宽", "欧洲节点", False, True, True),
-        ("【6x】透传专线|英国家宽", "欧洲节点", False, True, True),
-        ("【6x】透传专线|德国🇩🇪", "欧洲节点", False, False, True),
-        ("cf加速|韩国动态家宽🇰🇷", "其他地区", True, True, True),
-        ("加拿大家宽🇨🇦hy2", "其他地区", True, True, True),
-        ("【3x】中转|菲律宾🇵🇭", "其他地区", False, False, True),
-        ("【6x】透传专线|加拿大家宽🇨🇦", "其他地区", False, True, True),
-        ("【6x】透传专线|菲律宾🇵🇭", "其他地区", False, False, True),
-        ("台北南港节点", "台湾节点", True, False, True),
-        ("HiNet 台湾", "台湾节点", True, True, True),
-        ("意大利线路", "欧洲节点", True, False, True),
-        ("文莱 Brunei", "其他地区", True, False, True),
-        ("测试 CHK 节点", "其他地区", True, False, True),
-        ("测试 1.5x 节点", "其他地区", False, False, True),
-        ("测试 2.5x 节点", "其他地区", False, False, True),
-        ("测试 0.5x 节点", "其他地区", True, False, True),
+        "[01]台湾hinet家宽🇨🇳hy2",
+        "【3x】中转|台湾seednet动态家宽🇹🇼",
+        "【6x】透传专线|台湾",
+        "cf加速|日本樱花",
+        "【6x】透传专线|日本樱花🌸",
+        "cf加速|中转新加坡01🇸🇬",
+        "【6x】透传专线|新加坡01🇸🇬",
+        "cf加速|美国圣何塞",
+        "【十一】美国AT&T静态vless",
+        "【3X】中转|美国洛杉矶",
+        "【6X】透传专线|美国一🇺🇸",
+        "cf加速|德国🇩🇪",
+        "【3x】中转|英国",
+        "【3x】中转|英国家宽",
+        "【6x】透传专线|英国家宽",
+        "【6x】透传专线|德国🇩🇪",
+        "cf加速|韩国动态家宽🇰🇷",
+        "加拿大家宽🇨🇦hy2",
+        "【3x】中转|菲律宾🇵🇭",
+        "【6x】透传专线|加拿大家宽🇨🇦",
+        "【6x】透传专线|菲律宾🇵🇭",
+        "台北南港节点",
+        "HiNet 台湾",
+        "意大利线路",
+        "文莱 Brunei",
+        "测试 CHK 节点",
+        "测试 1.5x 节点",
+        "测试 2.5x 节点",
+        "测试 0.5x 节点",
     )
 
-    # All auto / region / shortcut / AI groups must exclude every info/announcement node
-    filtered_groups = ("自动选择", "AI手动", "省流节点", "家宽节点", *REGION_GROUPS)
-    for gname in filtered_groups:
-        rx = compiled[gname]
-        for node in info_nodes:
-            if rx.search(node):
-                errs.append(f"{gname} 误匹配公告信息节点: {node}")
-
-    # Relay-only landing nodes (e.g. non-direct static residential) are allowed in AI手动 & 家宽节点,
-    # while remaining excluded from auto url-test groups and 省流节点.
-    for node in relay_only_nodes:
-        for gname in ("AI手动", "家宽节点"):
-            if not compiled[gname].search(node):
-                errs.append(f"{gname} 应保留链式静态家宽节点: {node}")
-        for gname in ("自动选择", "省流节点", *REGION_GROUPS):
-            if compiled[gname].search(node):
-                errs.append(f"{gname} 应继续排除不可直连节点: {node}")
-
-    for node, want_region, is_1x, is_res, ai_ok in real_nodes:
-        if not compiled["自动选择"].search(node):
-            errs.append(f"自动选择 误过滤可用节点: {node}")
-        matched_regions = [r for r in REGION_GROUPS if compiled[r].search(node)]
-        if matched_regions != [want_region]:
-            errs.append(
-                f"节点 {node} 地区归类错误: 期望 [{want_region}]，实际 {matched_regions}"
-            )
-        if bool(compiled["AI手动"].search(node)) != ai_ok:
-            errs.append(f"AI手动 对 {node} 判定错误，期望 {ai_ok}")
-        if bool(compiled["省流节点"].search(node)) != is_1x:
-            errs.append(f"省流节点 对 {node} 判定错误，期望 {is_1x}")
-        if bool(compiled["家宽节点"].search(node)) != is_res:
-            errs.append(f"家宽节点 对 {node} 判定错误，期望 {is_res}")
+    for node in excluded_nodes:
+        if rx.search(node):
+            errs.append(f"AI 组误匹配应排除节点: {node}")
+    for node in included_nodes:
+        if not rx.search(node):
+            errs.append(f"AI 组漏掉可用节点: {node}")
 
     return errs
-
-
-RULE_OPTS = {"no-resolve", "pre-matching", "extended-matching"}
-AI_PINNED_DOMAINS = (
-    "gemini.google.com",
-    "aistudio.google.com",
-    "meta.ai",
-    "muse.ai",
-    "metaaivm.com",
-    "chatgpt.com",
-    "openai.com",
-    "claude.ai",
-    "grok.com",
-    "perplexity.ai",
-    "cursor.com",
-    "copilot.microsoft.com",
-)
-TWITTER_PINNED_DOMAINS = ("x.com", "twitter.com", "twimg.com", "t.co")
-FORBIDDEN_RULES = (
-    "OpenAI/OpenAI.list",
-    "iab0x00/ProxyRules",
-    "client-api.arkoselabs.com",
-    "stripe.com",
-)
-
-
-def rule_policy(rule: str) -> str | None:
-    parts = [p.strip() for p in rule.split(",")]
-    if parts[0] == "FINAL":
-        return parts[1] if len(parts) > 1 else None
-    rest = [p for p in parts[2:] if p not in RULE_OPTS]
-    return rest[0] if rest else None
 
 
 def check_rules(
     data: dict[str, list[str]],
     groups: dict[str, list[tuple[str, list[str], dict[str, str]]]],
-    raw_text: str,
 ) -> list[str]:
     errs: list[str] = []
     rules = data.get("Rule", [])
     names = set(groups)
 
-    seen: set[str] = set()
+    seen_lines: set[str] = set()
+    seen_matchers: set[str] = set()
     for r in rules:
-        key = r.lower()
-        if key in seen:
-            errs.append(f"重复规则: {r}")
-        seen.add(key)
+        low = r.lower()
+        if low in seen_lines:
+            errs.append(f"重复规则行: {r}")
+        seen_lines.add(low)
+        parts = [p.strip() for p in r.split(",")]
+        matcher_key = ",".join(parts[:2]).lower()
+        if matcher_key in seen_matchers:
+            errs.append(f"重复匹配规则: {r}")
+        seen_matchers.add(matcher_key)
         pol = rule_policy(r)
         if pol not in names and pol not in BUILTIN_POLICIES:
             errs.append(f"规则引用未定义策略: {r}")
@@ -471,71 +284,33 @@ def check_rules(
     if not rules or rules[-1] != "FINAL,PROXY" or sum(1 for r in rules if r.startswith("FINAL,")) != 1:
         errs.append("FINAL,PROXY 必须唯一且为最后一条规则")
 
-    def find_domain_rule_idx(domain: str) -> int | None:
-        return next((i for i, r in enumerate(rules) if r.split(",")[1:2] == [domain]), None)
+    def find_matcher_idx(matcher: str) -> int | None:
+        return next((i for i, r in enumerate(rules) if r.split(",")[1:2] == [matcher]), None)
 
-    first_set = next(
-        (i for i, r in enumerate(rules) if r.startswith(("RULE-SET,", "DOMAIN-SET,"))),
-        len(rules),
-    )
+    geoip_idx = find_matcher_idx("CN")
+    if geoip_idx is None or rules[geoip_idx] != "GEOIP,CN,DIRECT" or geoip_idx >= len(rules) - 1:
+        errs.append("GEOIP,CN,DIRECT 必须位于 FINAL,PROXY 之前")
+
     for dom in AI_PINNED_DOMAINS:
-        idx = find_domain_rule_idx(dom)
-        if idx is None:
-            errs.append(f"缺少 AI 本地核心规则: {dom}")
-        elif idx >= first_set:
-            errs.append(f"AI 核心规则 {dom} 必须位于所有 RULE-SET / DOMAIN-SET 之前")
-        elif rule_policy(rules[idx]) != "AI":
-            errs.append(f"AI 核心规则 {dom} 应指向 AI")
+        idx = find_matcher_idx(dom)
+        if idx is None or rule_policy(rules[idx]) != "AI":
+            errs.append(f"AI 核心规则缺失或未指向 AI: {dom}")
 
-    for bad in FORBIDDEN_RULES:
-        if bad in raw_text:
-            errs.append(f"不应包含易劫持或误杀规则: {bad}")
+    google_kw_idx = find_matcher_idx("google")
+    if google_kw_idx is None or rule_policy(rules[google_kw_idx]) != "AI":
+        errs.append("DOMAIN-KEYWORD,google 应指向 AI")
 
-    for dom in TWITTER_PINNED_DOMAINS:
-        idx = find_domain_rule_idx(dom)
-        if idx is None or rule_policy(rules[idx]) != "Twitter":
-            errs.append(f"缺少指向 Twitter 的本地核心规则: {dom}")
+    for dom in YOUTUBE_PROXY_DOMAINS:
+        idx = find_matcher_idx(dom)
+        if idx is None or rule_policy(rules[idx]) != "PROXY":
+            errs.append(f"YouTube 规则缺失或未指向 PROXY: {dom}")
+        elif google_kw_idx is not None and idx >= google_kw_idx:
+            errs.append(f"YouTube 规则 {dom} 必须严格位于 DOMAIN-KEYWORD,google,AI 之前")
 
-    def find_rule_idx(prefix: str, target_sub: str) -> int | None:
-        return next(
-            (i for i, r in enumerate(rules) if r.startswith(prefix) and target_sub in r),
-            None,
-        )
-
-    douyin_idx = find_rule_idx("RULE-SET,", "DouYin/DouYin.list")
-    tiktok_idx = find_rule_idx("RULE-SET,", "TikTok/TikTok.list")
-    if douyin_idx is None or rule_policy(rules[douyin_idx]) != "DIRECT":
-        errs.append("缺少指向 DIRECT 的 DouYin/DouYin.list")
-    if tiktok_idx is None or rule_policy(rules[tiktok_idx]) != "TikTok":
-        errs.append("缺少指向 TikTok 的 TikTok/TikTok.list")
-    if douyin_idx is not None and tiktok_idx is not None and douyin_idx >= tiktok_idx:
-        errs.append("DouYin/DouYin.list 必须严格排在 TikTok/TikTok.list 之前")
-
-    paired_checks = (
-        ("Apple/Apple_Domain.list", "Apple/Apple.list", "苹果服务"),
-        ("Global/Global_Domain.list", "Global/Global.list", "PROXY"),
-        ("China/China_Domain.list", "China/China.list", "DIRECT"),
-    )
-    for dom_list, rule_list, pol in paired_checks:
-        di = find_rule_idx("DOMAIN-SET,", dom_list)
-        ri = find_rule_idx("RULE-SET,", rule_list)
-        if di is None or rule_policy(rules[di]) != pol:
-            errs.append(f"缺少指向 {pol} 的 DOMAIN-SET: {dom_list}")
-        if ri is None or rule_policy(rules[ri]) != pol:
-            errs.append(f"缺少指向 {pol} 的 RULE-SET: {rule_list}")
-
-    direct_checks = (
-        ("RULE-SET,", "SteamCN/SteamCN.list", "DIRECT"),
-        ("RULE-SET,", "AliPay/AliPay.list", "DIRECT"),
-        ("RULE-SET,", "WeChat/WeChat.list", "DIRECT"),
-        ("RULE-SET,", "Lan/Lan.list", "DIRECT"),
-        ("GEOIP,", "GEOIP,CN,DIRECT", "DIRECT"),
-        ("RULE-SET,", "BiliBili/BiliBili.list", "哔哩哔哩"),
-    )
-    for prefix, needle, pol in direct_checks:
-        idx = find_rule_idx(prefix, needle)
-        if idx is None or rule_policy(rules[idx]) != pol:
-            errs.append(f"缺少指向 {pol} 的规则: {needle}")
+    for matcher in SOCIAL_PROXY_MATCHERS:
+        idx = find_matcher_idx(matcher)
+        if idx is None or rule_policy(rules[idx]) != "PROXY":
+            errs.append(f"社交规则应指向 PROXY: {matcher}")
 
     return errs
 
@@ -548,9 +323,6 @@ def check_network(data: dict[str, list[str]]) -> list[str]:
             _, _, val = line.partition("=")
             if val.strip():
                 urls.append(val.strip())
-    for rule in data.get("Rule", []):
-        if rule.startswith(("RULE-SET,", "DOMAIN-SET,")):
-            urls.append(rule.split(",")[1].strip())
 
     for url in urls:
         status_or_err: object = None
@@ -558,9 +330,7 @@ def check_network(data: dict[str, list[str]]) -> list[str]:
             try:
                 req = urllib.request.Request(
                     url,
-                    headers={
-                        "User-Agent": "Shadowrocket/2200 CFNetwork/1496 Darwin/23.5.0"
-                    },
+                    headers={"User-Agent": "Shadowrocket/2200 CFNetwork/1496 Darwin/23.5.0"},
                 )
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     status_or_err = resp.status
@@ -570,7 +340,6 @@ def check_network(data: dict[str, list[str]]) -> list[str]:
                 break
             if attempt < 2:
                 time.sleep(3)
-        time.sleep(0.3)
         if status_or_err != 200:
             errs.append(f"在线链接不可访问 ({status_or_err}): {url}")
     return errs
@@ -585,7 +354,7 @@ def check(path: pathlib.Path, net: bool = False) -> list[str]:
     errs = check_structure_and_privacy(path, data, raw_text)
     errs.extend(check_proxy_groups(groups))
     errs.extend(check_regex_fixtures(groups))
-    errs.extend(check_rules(data, groups, raw_text))
+    errs.extend(check_rules(data, groups))
     if net:
         errs.extend(check_network(data))
     return errs
