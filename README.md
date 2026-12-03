@@ -5,9 +5,9 @@
 ## 核心特点
 
 - **原版极速底座**：100% 沿用小火箭默认配置的 `[General]` 参数（`bypass-system = true`、`dns-server = system`、`ipv6 = false`、不拦截 QUIC/HTTP3）与约 700 行纯本地规则——**零远程 `RULE-SET`、零后台 `url-test` 测速**，X / YouTube / 国内 App 响应极快。
-- **首页 `PROXY` 直控日常流量**：X（Twitter）、YouTube、Telegram、Meta（Facebook / Instagram）、Netflix、Cloudflare 等日常服务以及 `FINAL` 全部走 `PROXY`（即你在小火箭首页点选的节点）。
+- **首页 `PROXY` 直控日常流量**：X（Twitter）、YouTube、Telegram、Instagram、Netflix、Cloudflare 等日常服务以及 `FINAL` 全部走 `PROXY`（即你在小火箭首页点选的节点）。
 - **单一 `AI` 手动策略组**：
-  - 全部 AI 域名（Gemini、ChatGPT、Claude、Meta AI / Muse、Grok、Perplexity、Copilot、Cursor 等）与 Google 核心域名（账号/登录等，排除 YouTube）统一走 **`AI`**，避免 Gemini 与 Google 账号出口不一致导致锁区。
+  - 全部 AI 域名（Gemini、ChatGPT、Claude、Meta AI / Muse、Grok、Perplexity、Copilot、Cursor 等）、Google 核心域名（账号/登录等，排除 YouTube）以及 Meta / Facebook 核心域名（`meta.com` / `facebook` / `fbcdn.net`）统一走 **`AI`**，避免 Gemini 锁区或 Muse WebSocket 出口分裂断连。
   - **YouTube** 规则独立前置到 `PROXY`，看视频不会被拖去 AI 节点。
   - `AI` 组自动排除香港节点与公告说明项，**完整保留你的非香港节点与链式静态家宽**（如 `美国AT&T静态十一【小白勿选无法直连】`），纯手动选择、不乱跳 IP。
 - **纯净安全**：无去广告、无 `[MITM]`、不装 HTTPS 证书，GitHub Actions 在每次推送时自动校验推送质量。

@@ -23,6 +23,10 @@ AI_PINNED_DOMAINS = (
     "meta.ai",
     "muse.ai",
     "metaaivm.com",
+    "meta.com",
+    "facebook",
+    "fbcdn.net",
+    "fbsbx.com",
     "chatgpt.com",
     "openai.com",
     "claude.ai",
@@ -44,9 +48,7 @@ SOCIAL_PROXY_MATCHERS = (
     "twitter.com",
     "twimg.com",
     "t.co",
-    "facebook",
     "instagram.com",
-    "meta.com",
 )
 
 
