@@ -1,0 +1,60 @@
+name: Sync Muse rules
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/muse-sync.yml']
+  schedule:
+    - cron: '23 */6 * * *'
+permissions:
+  contents: write
+concurrency: muse-sync-v1
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and validate
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 40 --retry 2 --max-filesize 1048576 'https://node.shu888.top:9443/rules/Meta-Apps.arrs' -o "$RUNNER_TEMP/muse.arrs"
+          python3 - "$RUNNER_TEMP/muse.arrs" <<'PY'
+          import ipaddress, pathlib, re, sys
+          rules = set()
+          for raw in pathlib.Path(sys.argv[1]).read_text(encoding='utf-8-sig').splitlines():
+              line = raw.strip()
+              if not line or line.startswith(('#','name =','icon-light =','icon-dark =')):
+                  continue
+              kind, value = map(str.strip, line.split(',', 1))
+              if kind == '2':
+                  value = value.lower().rstrip('.')
+                  if len(value)>253 or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', value):
+                      raise ValueError('Invalid domain')
+                  rules.add('DOMAIN-SUFFIX,' + value)
+              elif kind in ('0','1'):
+                  ip = ipaddress.ip_network(value)
+                  if ip.version != {'0':4,'1':6}[kind] or not ip.is_global or ip.is_multicast or ip.prefixlen < (12 if ip.version==4 else 24):
+                      raise ValueError('Invalid network')
+                  rules.add(f'IP-CIDR,{ip},no-resolve')
+              else:
+                  raise ValueError('Unknown rule')
+          if not 300 <= len(rules) <= 1500 or not all('DOMAIN-SUFFIX,'+d in rules for d in ['muse.ai','meta.ai','instagram.com','facebook.com','whatsapp.com']):
+              raise ValueError('Unexpected list')
+          target = pathlib.Path('rules/Muse.list')
+          if target.exists():
+              old=set(target.read_text().splitlines())
+              if len(old ^ rules)>len(old)*0.35:
+                  raise ValueError('Large changes require review')
+          target.parent.mkdir(exist_ok=True)
+          target.write_text('\n'.join(sorted(rules))+'\n')
+          print(len(rules))
+          PY
+      - name: Publish changes only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- rules/Muse.list
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh Muse list'
+            git push
+          fi
