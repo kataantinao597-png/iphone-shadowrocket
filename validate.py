@@ -131,8 +131,17 @@ def check_structure_and_privacy(
             errs.append(f"不应包含去广告/REJECT 规则: {r}")
 
     repo_root = conf_path.resolve().parent
-    if (repo_root / "rules").exists():
-        errs.append("不应残留旧 rules/ 目录")
+    # Only the generated Muse list may live in the legacy rules directory.
+    rules_dir = repo_root / "rules"
+    muse_list = rules_dir / "Muse.list"
+    if rules_dir.is_symlink() or (rules_dir.exists() and not rules_dir.is_dir()):
+        errs.append("rules/ 必须是普通目录")
+    elif rules_dir.is_dir() and (
+        set(rules_dir.iterdir()) != {muse_list}
+        or muse_list.is_symlink()
+        or not muse_list.is_file()
+    ):
+        errs.append("rules/ 仅允许保留普通文件 Muse.list")
     if (repo_root / "scripts" / "sync_rules.py").exists():
         errs.append("不应残留旧 scripts/sync_rules.py")
 
@@ -145,7 +154,7 @@ def check_structure_and_privacy(
         rel_parts = p.relative_to(repo_root).parts
         if rel_parts[0] in (".git", ".scratch", "__pycache__"):
             continue
-        if p.suffix.lower() not in (".conf", ".py", ".md", ".yml", ".yaml", ".txt", ""):
+        if p != muse_list and p.suffix.lower() not in (".conf", ".py", ".md", ".yml", ".yaml", ".txt", ""):
             continue
         try:
             content = p.read_text(encoding="utf-8", errors="ignore")
