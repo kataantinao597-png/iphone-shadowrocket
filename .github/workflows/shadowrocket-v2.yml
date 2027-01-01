@@ -1,0 +1,54 @@
+name: Shadowrocket v2
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2,8,14,20 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'v2/**'
+      - '.github/workflows/shadowrocket-v2.yml'
+      - 'generated/AnywhereDirect.list'
+      - 'rules/Muse.list'
+permissions:
+  contents: read
+concurrency:
+  group: shadowrocket-v2-main
+  cancel-in-progress: false
+jobs:
+  validate-and-sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+      - name: Check current rules and regenerate from public sources
+        run: |
+          set -euo pipefail
+          python3 v2/check.py
+          python3 v2/build.py
+      - name: Verify saved output, outage cases and legacy profile
+        run: |
+          set -euo pipefail
+          python3 v2/check.py
+          python3 v2/test_rules.py
+          python3 validate.py iphone-shadowrocket.conf
+      - name: Commit validated v2 rule changes only
+        run: |
+          set -euo pipefail
+          git add -- v2/rules/*.list
+          if git diff --cached --quiet; then
+            echo "No rule changes"
+            exit 0
+          fi
+          git diff --cached --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh verified Shadowrocket v2 lists'
+          git push origin HEAD:refs/heads/main

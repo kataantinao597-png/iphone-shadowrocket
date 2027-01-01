@@ -1,0 +1,59 @@
+# 期望策略 测试域名或 IP（同一行可多个）。* 开头的组仅在列表可用时断言。
+DIRECT wx.qq.com mp.weixin.qq.com api.weixin.qq.com open.weixin.qq.com weixin110.qq.com res.wx.qq.com long.weixin.qq.com support.weixin.qq.com
+DIRECT wx.qlogo.cn thirdwx.qlogo.cn mmbiz.qpic.cn wx.qpic.cn wx.gtimg.com wxapp.tc.qq.com servicewechat.com pay.weixin.qq.com api.mch.weixin.qq.com pay.wechatpay.com
+DIRECT map.qq.com apis.map.qq.com lbs.gtimg.com tencent.com tenpay.com www.tenpay.com weixinbridge.com
+DIRECT alipay.com mobilegw.alipay.com qr.alipay.com auth.alipay.com render.alipay.com openapi.alipay.com mdn.alipayobjects.com t.alipayobjects.com alipaydns.com alipaylog.com
+DIRECT www.95516.com gateway.95516.com www.unionpay.com www.icbc.com.cn ibsbjstar.ccb.com www.abchina.com www.boc.cn www.cmbchina.com www.psbc.com www.bankcomm.com cmbimg.com
+DIRECT 10086.cn login.10086.cn wap.10086.cn app.10086.cn www.chinamobile.com www.cmpassport.com www.139.com m.miguvideo.com www.migu.cn cmpay.com
+DIRECT www.douyin.com www.iesdouyin.com api.amemv.com aweme.snssdk.com v3-dy-o.douyinvod.com p3.douyinpic.com p3-sign.douyinpic.com v3.douyinvod.com v9.idouyinvod.com
+DIRECT p3.pstatp.com lf3-cdn-tos.bytescm.com p3.douyinstatic.com p3.byteimg.com www.douyinpay.com douyinliving.com www.douyincdn.com
+DIRECT www.xiaohongshu.com edith.xiaohongshu.com sns-webpic-qc.xhscdn.com sns-video-al.xhscdn.com img.xhscdn.net xhslink.com xhsrcdn.com
+DIRECT www.taobao.com login.taobao.com h5.m.taobao.com h5api.m.taobao.com img.alicdn.com gw.alicdn.com g.alicdn.com tmall.com tb.cn mmstat.com
+DIRECT api.m.jd.com m.jd.com passport.jd.com img10.360buyimg.com storage.360buy.com pay.jdpay.com jdwl.com
+DIRECT i.meituan.com api.meituan.com p0.meituan.net p1.meituan.net www.dianping.com dpfile.com wmlog.meituan.com sankuai.com
+DIRECT didichuxing.com common.diditaxi.com.cn api.map.diditaxi.com.cn static.didialift.com webapp.didistatic.com dpubstatic.udache.com api.udache.com
+DIRECT www.xiaojukeji.com api.xiaojukeji.com hongyibo.com.cn api.didichuxing.com restapi.amap.com m.amap.com loc.map.baidu.com api.map.baidu.com
+DIRECT passport2.chaoxing.com mooc1.chaoxing.com pan-yz.chaoxing.com p.ananas.chaoxing.com s1.ananas.chaoxing.com www.xuexitong.com www.xuexi365.com www.icourse163.org
+DIRECT apps.apple.com music.apple.com amp-api.music.apple.com amp-api-edge.music.apple.com play.itunes.apple.com itunes.apple.com buy.itunes.apple.com iosapps.itunes.apple.com
+DIRECT is1-ssl.mzstatic.com aod.itunes.apple.com audio-ssl.itunes.apple.com bag.itunes.apple.com p23-buy.itunes.apple.com init.push.apple.com appleid.apple.com humb.apple.com
+DIRECT gs-loc.apple.com gsp-ssl.ls.apple.com ls.apple.com.edgesuite.net appldnld.apple.com.edgesuite.net www.icloud.com gateway.icloud.com.cn updates.cdn-apple.com
+DIRECT pvp.qq.com game.gtimg.cn game.weixin.qq.com ys.mihoyo.com sdk.mihoyo.com static.mihoyo.com www.miyoushe.com www.biligame.com www.wegame.com xyq.163.com www.taptap.cn
+DIRECT dl.steam.ksyna.com cm.steampowered.com steamcontent.com nintendoswitch.cn nintendoswitch.com.cn www.bilibili.com i0.hdslb.com upos-sz-mirrorcos.bilivideo.com
+DIRECT chat.deepseek.com chat.qwen.ai www.doubao.com www.kimi.com moonshot.ai www.shanghaidisneyresort.com
+DIRECT localhost printer.local router.home.arpa 192.168.0.1 10.1.2.3 172.18.4.2 127.0.0.1 169.254.22.1 ::1 fc00::1 fd12:abcd::1 fe80::1 17.1.2.3 2403:300::1
+ChatGPT chatgpt.com chat.openai.com api.openai.com ios.chat.openai.com ws.chatgpt.com ab.chatgpt.com files.oaiusercontent.com cdn.oaistatic.com auth.openai.com
+ChatGPT auth0.openai.com setup.auth.openai.com tcr9i.chat.openai.com cdn.openaimerge.com cdn.platform.openai.com oaistatsig.com challenges.cloudflare.com
+ChatGPT chatgpt.livekit.cloud turn.livekit.cloud openai-api.arkoselabs.com chatgpt-async-webps-prod-east-1.webpubsub.azure.com o207216.ingest.sentry.io openaicom.imgix.net
+X x.com api.x.com api.twitter.com abs.twimg.com pbs.twimg.com video.twimg.com t.co mobile.twitter.com twitteroauth.com grok.com api.x.ai
+Muse meta.ai www.meta.ai muse.ai production.museai.com graph.meta.com ai.meta.com metaaiusercontent.com metaaivm.com meta-agents-apps.workers.dev
+Muse graph.facebook.com edge-chat.facebook.com meta-ai-realtime.facebook.com static.xx.fbcdn.net i.instagram.com cdninstagram.com web.whatsapp.com whatsapp.net
+Muse meta-ohttp-config-prod.fastly-edge.com meta-ohttp-relay-prod.fastly-edge.com vibes.ai hatch.ecto1.ai ecto1usercontent.com
+其他AI claude.ai api.anthropic.com gemini.google.com aistudio.google.com generativelanguage.googleapis.com
+YouTube www.youtube.com youtubei.googleapis.com i.ytimg.com r1.googlevideo.com youtu.be
+Telegram t.me api.telegram.org telegram.me
+TikTok www.tiktok.com p16.tiktokcdn.com tiktokcdn.com.edgesuite.net api.tiktokv.com
+影音 www.netflix.com nflxvideo.net www.disneyplus.com www.max.com open.spotify.com
+GitHub github.com api.github.com raw.githubusercontent.com objects.githubusercontent.com github.githubassets.com github-cloud.s3.amazonaws.com github-production-release-asset-2e65be.s3.amazonaws.com
+谷歌服务 www.google.com accounts.google.com fonts.googleapis.com www.gstatic.com
+微软服务 login.microsoftonline.com www.microsoft.com outlook.live.com outlook.office.com
+海外游戏 www.hoyoverse.com www.hoyolab.com store.steampowered.com steamcommunity.com epicgames.com www.nintendo.com www.playstation.com
+PROXY my-aliyun.invalid cdn-alicdn.example.org officecdn.invalid unknown.zzz.invalid microsoft.invalid a.chatgpt.com.invalid login.openai.com.example.net user.x.com.example.org
+PROXY unrelated.workers.dev unrelated.cloudfront.net anothersite.edgesuite.net unrelated.sentry.io js.stripe.com js.intercomcdn.com cdn.workos.com dns.google
+PROXY www.paypal.com www.amazon.com dnsleaktest.com browserleaks.com www.wikipedia.org www.reddit.com www.oracle.eu oracle.co.jp netsuite.com
+PROXY 192.0.2.42 2001:db8::9
+*Telegram 149.154.167.51 2001:b28:f23d::1
+*Muse 157.240.9.1 2a03:2880::1
+*DIRECT www.zhihu.com www.douban.com www.ctrip.com www.smzdm.com
+DIRECT www.sina.com.cn www.12306.cn
+*X tweetdeck.com
+*GitHub github.blog
+*谷歌服务 google.de
+*微软服务 azure.com
+*其他AI cursor.com
+DIRECT applemusic.com musickit.net icloudmusic.net certs-lb.apple.com.akadns.net icloud.com.edgekey.net itunes.com.edgekey.net
+DIRECT apd-pcdnwxlogin.teg.tencent-cloud.net wechatos.net 10086kuaixiu.com migugk.com alipayeshop.com alipay
+YouTube youtube.googleapis.com yt3.googleusercontent.com
+GitHub github-avatars.oss-cn-hongkong.aliyuncs.com
+X 199.59.148.2
+*GitHub github-production-user-asset-6210df.s3.amazonaws.com
+PROXY unrelated.akamaized.net unrelated.amazonaws.com unrelated.azureedge.net
